@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Système U-Report Yopougon v3</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+    
+    <style>
+        :root {
+            --ureport-blue: #00ADEF;
+            --ureport-black: #1A1A1A;
+            --ureport-light-blue: #E6F7FF;
+            --bg-gray: #F4F6F9;
+            --active-green: #2ECC71;
+            --inactive-red: #E74C3C;
+            --text-dark: #333333;
+            --sidebar-width: 240px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        body { background-color: var(--bg-gray); color: var(--text-dark); display: flex; height: 100vh; overflow: hidden; width: 100vw; }
+
+        /* --- NAVIGATION --- */
+        .sidebar { width: var(--sidebar-width); background-color: white; border-right: 2px solid var(--ureport-light-blue); display: flex; flex-direction: column; justify-content: space-between; padding: 20px 0; flex-shrink: 0; }
+        .logo-section { padding: 0 20px 20px 20px; border-bottom: 1px solid #EEF2F5; display: flex; align-items: center; gap: 10px; }
+        .logo-u { font-size: 2rem; font-weight: 800; color: var(--ureport-blue); }
+        .logo-text { font-size: 1.2rem; font-weight: 700; color: var(--ureport-black); }
+        .logo-sub { font-size: 0.7rem; display: block; color: #777; font-weight: normal; }
+        .menu-list { list-style: none; margin-top: 20px; flex-grow: 1; }
+        .menu-item { padding: 14px 20px; display: flex; align-items: center; gap: 15px; color: #666; text-decoration: none; font-weight: 600; cursor: pointer; border-left: 4px solid transparent; }
+        .menu-item:hover, .menu-item.active { color: var(--ureport-blue); background-color: var(--ureport-light-blue); border-left-color: var(--ureport-blue); }
+        .user-info { padding: 15px 20px; border-top: 1px solid #EEF2F5; display: flex; align-items: center; gap: 12px; }
+        .user-avatar { width: 40px; height: 40px; border-radius: 50%; background-color: var(--ureport-blue); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+
+        /* --- CONTENU --- */
+        .main-content { flex-grow: 1; display: flex; flex-direction: column; overflow: hidden; width: 100%; }
+        .top-header { background-color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #EEF2F5; flex-wrap: wrap; gap: 10px; }
+        .top-header h1 { font-size: 1.4rem; color: var(--ureport-black); }
+        .content-body { padding: 25px; overflow-y: auto; flex-grow: 1; width: 100%; }
+        .page { display: none; width: 100%; }
+        .page.active-page { display: block; }
+
+        /* --- SUB TABS POUR REPORTERS/REGISTRES --- */
+        .sub-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #EEF2F5; padding-bottom: 10px; }
+        .sub-tab-btn { background: none; border: none; padding: 8px 16px; font-weight: 600; color: #777; cursor: pointer; border-radius: 6px; }
+        .sub-tab-btn.active { background-color: var(--ureport-blue); color: white; }
+
+        /* --- CARDS & TABLES --- */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .stat-card { background-color: white; border-radius: 12px; padding: 15px; display: flex; align-items: center; justify-content: space-between; border: 1px solid #EEF2F5; cursor: pointer; }
+        .stat-info h3 { font-size: 0.8rem; color: #888; margin-bottom: 5px; }
+        .stat-info .number { font-size: 1.5rem; font-weight: 700; }
+        .stat-icon { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+        
+        .blue-icon { background-color: var(--ureport-light-blue); color: var(--ureport-blue); }
+        .green-icon { background-color: #E8F8F5; color: var(--active-green); }
+        .red-icon { background-color: #FDEDEC; color: var(--inactive-red); }
+        
+        .card { background-color: white; border-radius: 12px; padding: 20px; border: 1px solid #EEF2F5; margin-bottom: 20px; width: 100%; }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        
+        .table-responsive { width: 100%; overflow-x: auto; margin-top: 10px; }
+        table { width: 100%; border-collapse: collapse; text-align: left; min-width: 650px; }
+        th { background-color: #FAFAFA; color: #666; padding: 10px 12px; font-size: 0.8rem; text-transform: uppercase; border-bottom: 2px solid #EEF2F5; }
+        td { padding: 12px; border-bottom: 1px solid #EEF2F5; font-size: 0.9rem; }
+        
+        .btn { background-color: var(--ureport-blue); color: white; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+        .btn-success { background-color: var(--active-green); }
+        .btn-dark { background-color: #2C3E50; }
+        .badge { padding: 4px 8px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+        .badge-active { background-color: #E8F8F5; color: var(--active-green); }
+        .badge-inactive { background-color: #FDEDEC; color: var(--inactive-red); }
+        .badge-responsable { background-color: #EAF2F8; color: #2980B9; }
+        
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; }
+        .form-control { width: 100%; padding: 10px; border: 1px solid #DDD; border-radius: 6px; font-size: 0.95rem; }
+        
+        /* Conteneur Scanner */
+        #reader { width: 100% !important; max-width: 340px !important; margin: 15px auto; border-radius: 12px; overflow: hidden; background: #000; border: none !important; }
+
+        /* --- PUBLIC ENROLLMENT --- */
+        .public-enrollment-body { display: none; width: 100vw; min-height: 100vh; background-color: var(--bg-gray); overflow-y: auto; padding: 20px 10px; justify-content: center; align-items: flex-start; }
+        .enrollment-card { background-color: white; border-radius: 16px; width: 100%; max-width: 500px; padding: 25px 20px; border-top: 6px solid var(--ureport-blue); box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        .qr-container { display: flex; flex-direction: column; align-items: center; margin: 20px 0; padding: 15px; background: #FAFAFA; border-radius: 8px; }
+
+        /* --- SMARTPHONE STYLES --- */
+        @media (max-width: 768px) {
+            body { flex-direction: column; height: 100vh; overflow: hidden; }
+            .sidebar { width: 100%; height: 60px; padding: 0; border-right: none; border-top: 2px solid var(--ureport-light-blue); order: 2; position: fixed; bottom: 0; left: 0; z-index: 9999; background: white; }
+            .logo-section, .user-info { display: none; }
+            .menu-list { display: flex; flex-direction: row; margin-top: 0; width: 100%; height: 100%; justify-content: space-around; align-items: center; }
+            .menu-list li { flex: 1; height: 100%; }
+            .menu-item { padding: 0; height: 100%; justify-content: center; flex-direction: column; gap: 3px; border-left: none; border-top: 3px solid transparent; font-size: 0.7rem; text-align: center; }
+            .menu-item i { font-size: 1.2rem; }
+            .menu-item:hover, .menu-item.active { border-left-color: transparent; border-top-color: var(--ureport-blue); background-color: transparent; }
+            
+            .main-content { order: 1; height: calc(100vh - 60px); padding-bottom: 10px; overflow: hidden; }
+            .top-header { padding: 10px 15px; text-align: center; justify-content: center; gap: 5px; }
+            .top-header h1 { font-size: 1.1rem; width: 100%; }
+            .content-body { padding: 12px; overflow-y: auto; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 15px; }
+            .stat-card { padding: 10px; }
+            .stat-info .number { font-size: 1.2rem; }
+            .activities-split { grid-template-columns: 1fr !important; gap: 15px; }
+            .sub-tabs { overflow-x: auto; white-space: nowrap; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="admin-interface" style="display: flex; width: 100%; height: 100%;">
+        <nav class="sidebar">
+            <div class="logo-section">
+                <div class="logo-u">U</div>
+                <div class="logo-text">Report <span class="logo-sub">UNICEF Yopougon</span></div>
+            </div>
+            <ul class="menu-list">
+                <li><a id="menu-dashboard" class="menu-item active" onclick="switchPage('dashboard', this)"><i class="fa-solid fa-chart-pie"></i><span>Tableau</span></a></li>
+                <li><a id="menu-reporters" class="menu-item" onclick="switchPage('reporters', this)"><i class="fa-solid fa-users"></i><span>Membres</span></a></li>
+                <li><a id="menu-activities" class="menu-item" onclick="switchPage('activities', this)"><i class="fa-solid fa-calendar-days"></i><span>Activités</span></a></li>
+                <li><a id="menu-scanner" class="menu-item" onclick="switchPage('scanner', this)"><i class="fa-solid fa-qrcode"></i><span>Scanner</span></a></li>
+            </ul>
+            <div class="user-info"><div class="user-avatar">YP</div><div><h4>Coordination</h4><p>Yopougon, CI</p></div></div>
+        </nav>
+
+        <main class="main-content">
+            <header class="top-header">
+                <h1 id="page-title">Tableau de bord</h1>
+                <div style="display:flex; gap:6px;">
+                    <button class="btn btn-dark" style="font-size:0.75rem; padding:6px 10px;" onclick="copyPublicLink('preinscription')">Lien Pré-insc.</button>
+                    <button class="btn btn-success" style="font-size:0.75rem; padding:6px 10px;" onclick="copyPublicLink('inscription')">Lien Adhésion</button>
+                </div>
+            </header>
+
+            <div class="content-body">
+                <section id="page-dashboard" class="page active-page">
+                    <div class="stats-grid">
+                        <div class="stat-card" onclick="openReporterSubTab('base')"><div class="stat-info"><h3>U-Reporters</h3><div class="number" id="stat-total" style="color:var(--ureport-blue)">0</div></div><div class="stat-icon blue-icon"><i class="fa-solid fa-users"></i></div></div>
+                        <div class="stat-card" onclick="openReporterSubTab('base')"><div class="stat-info"><h3>Membres Actifs</h3><div class="number" id="stat-actifs" style="color:var(--active-green)">0</div></div><div class="stat-icon green-icon"><i class="fa-solid fa-user-check"></i></div></div>
+                        <div class="stat-card" onclick="openReporterSubTab('preinscriptions')"><div class="stat-info"><h3>Préinscriptions</h3><div class="number" id="stat-preins" style="color:#8E44AD">0</div></div><div class="stat-icon blue-icon"><i class="fa-solid fa-clock"></i></div></div>
+                        <div class="stat-card" onclick="openReporterSubTab('presences')"><div class="stat-info"><h3>Présences (Total)</h3><div class="number" id="stat-presences" style="color:#D35400">0</div></div><div class="stat-icon red-icon"><i class="fa-solid fa-check-double"></i></div></div>
+                    </div>
+                    
+                    <div class="card">
+                        <div class="card-header"><h2>Activités Récentes</h2></div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead><tr><th>Activité</th><th>Date</th><th>Lieu</th><th>Attendus</th><th>Présents</th></tr></thead>
+                                <tbody id="dash-activities-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="page-reporters" class="page">
+                    <div class="sub-tabs">
+                        <button id="sub-btn-base" class="sub-tab-btn active" onclick="switchSubTab('base')">Base des Membres</button>
+                        <button id="sub-btn-preinscriptions" class="sub-tab-btn" onclick="switchSubTab('preinscriptions')">Listes de Préinscription</button>
+                        <button id="sub-btn-presences" class="sub-tab-btn" onclick="switchSubTab('presences')">Feuilles de Présence (Scan)</button>
+                    </div>
+
+                    <div id="sub-page-base" class="sub-page">
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Registre Central U-Report</h2>
+                                <button class="btn btn-dark" onclick="exportBaseCSV()"><i class="fa-solid fa-file-csv"></i> Extraire Base</button>
+                            </div>
+                            <div class="table-responsive">
+                                <table>
+                                    <thead><tr><th>ID Unique</th><th>Nom & Prénoms</th><th>Téléphone</th><th>Catégorie</th><th>Responsabilité</th><th>Ancienneté</th><th>Statut</th><th>Dernier Pointage</th></tr></thead>
+                                    <tbody id="table-reporters-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="sub-page-preinscriptions" class="sub-page" style="display:none;">
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Membres Préinscrits par Activité</h2>
+                                <button class="btn btn-dark" onclick="exportPreinscriptionsCSV()"><i class="fa-solid fa-file-csv"></i> Extraire Pré-inscrits</button>
+                            </div>
+                            <div class="table-responsive">
+                                <table>
+                                    <thead><tr><th>Activité</th><th>ID Membre</th><th>Nom & Prénoms</th><th>Téléphone</th><th>Statut Logistique</th></tr></thead>
+                                    <tbody id="table-preinscriptions-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="sub-page-presences" class="sub-page" style="display:none;">
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>Pointages Réels (Présences Confirmées)</h2>
+                                <button class="btn btn-dark" onclick="exportPresencesCSV()"><i class="fa-solid fa-file-csv"></i> Extraire Présents</button>
+                            </div>
+                            <div class="table-responsive">
+                                <table>
+                                    <thead><tr><th>Activité</th><th>ID Membre</th><th>Nom & Prénoms</th><th>Téléphone</th><th>Heure d'arrivée</th></tr></thead>
+                                    <tbody id="table-presences-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="page-activities" class="page">
+                    <div class="activities-split" style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px;">
+                        <div class="card">
+                            <div class="card-header"><h2>Créer une Activité</h2></div>
+                            <form id="form-create-activity" onsubmit="createActivity(event)">
+                                <div class="form-group"><label>Nom du programme</label><input type="text" id="act-nom" class="form-control" required placeholder="Ex: Campagne HPV"></div>
+                                <div class="form-group"><label>Date</label><input type="date" id="act-date" class="form-control" required></div>
+                                <div class="form-group"><label>Lieu</label><input type="text" id="act-lieu" class="form-control" required placeholder="Ex: EPP Magazin"></div>
+                                <div class="form-group"><label>Nom du PCO</label><input type="text" id="act-resp" class="form-control" required placeholder="Ex: Kouassi Espérance"></div>
+                                <div class="form-group"><label>Téléphone du PCO</label><input type="tel" id="act-pco-tel" class="form-control" required placeholder="0707070707"></div>
+                                <div class="form-group"><label>E-mail du PCO</label><input type="email" id="act-pco-email" class="form-control" required placeholder="pco@gmail.com"></div>
+                                <div class="form-group"><label>Logistique / Description</label><textarea id="act-desc" class="form-control" rows="2" placeholder="T-shirts, mégaphones..."></textarea></div>
+                                <button type="submit" class="btn" style="width:100%"><i class="fa-solid fa-plus"></i> Enregistrer l'activité</button>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><h2>Registre des Activités</h2></div>
+                            <div class="table-responsive">
+                                <table>
+                                    <thead><tr><th>Nom</th><th>Date / Lieu</th><th>PCO</th><th>Détails</th></tr></thead>
+                                    <tbody id="table-all-activities-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="page-scanner" class="page">
+                    <div class="card" style="max-width: 420px; margin: 0 auto; text-align:center; padding: 15px;">
+                        <h2>Scanner de Présence Mobile</h2>
+                        <p style="color:#666; margin-bottom:15px; font-size:0.85rem;">Sélectionnez l'activité avant de scanner.</p>
+                        <div class="form-group" style="text-align:left;">
+                            <label>Activité ciblée</label>
+                            <select id="scan-activity-select" class="form-control"></select>
+                        </div>
+                        <div id="reader"></div>
+                        <div id="scan-result-banner" style="padding:12px; border-radius:8px; margin-top:15px; font-weight:700; display:none;"></div>
+                        <div style="margin-top:10px;"><button class="btn btn-dark" onclick="startScanner()">Démarrer la Caméra</button></div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <div id="public-enrollment-interface" class="public-enrollment-body">
+        <div class="enrollment-card">
+            <div id="public-section-adh" style="display:none;">
+                <div style="text-align: center; margin-bottom: 20px;"><div class="logo-u" style="font-size: 2.5rem;">U</div><h2>U-Report Yopougon</h2><p>Formulaire d'adhésion à la communauté</p></div>
+                <form id="form-public-inscription" onsubmit="savePublicReporter(event)">
+                    <div class="form-group"><label>Nom de famille</label><input type="text" id="pub-nom" class="form-control" required></div>
+                    <div class="form-group"><label>Prénoms</label><input type="text" id="pub-prenoms" class="form-control" required></div>
+                    <div class="form-group"><label>Numéro WhatsApp</label><input type="tel" id="pub-tel" class="form-control" required placeholder="05XXXXXXXX"></div>
+                    <div class="form-group"><label>E-mail</label><input type="email" id="pub-email" class="form-control" required placeholder="nom@gmail.com"></div>
+                    <div class="form-group">
+                        <label>Tranche d'âge</label>
+                        <select id="pub-age" class="form-control" required>
+                            <option value="10-14 ans">10-14 ans (U-Junior)</option>
+                            <option value="15-24 ans">15-24 ans (U-Senior)</option>
+                            <option value="25 ans+">25 ans+ (U-Mentor)</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Niveau d'étude / Profession</label><input type="text" id="pub-etude" class="form-control" required></div>
+                    
+                    <div class="form-group">
+                        <label>Responsabilité</label>
+                        <select id="pub-responsabilite" class="form-control" required>
+                            <option value="Membre">Membre</option>
+                            <option value="Coordonnateur">Coordonnateur</option>
+                            <option value="Responsable">Responsable</option>
+                            <option value="Responsable Adjoint">Responsable Adjoint</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Année d'adhésion officielle</label>
+                        <select id="pub-annee-adhesion" class="form-control" required>
+                            <option value="2026">2026</option>
+                            <option value="2025">2025</option>
+                            <option value="2024">2024</option>
+                            <option value="2023">2023</option>
+                            <option value="2022">2022</option>
+                            <option value="2021">2021</option>
+                            <option value="2020">2020</option>
+                            <option value="2019">2019</option>
+                            <option value="2018">2018</option>
+                            <option value="2017">2017</option>
+                            <option value="2016">2016</option>
+                        </select>
+                    </div>
+                    <button type="submit" id="btn-submit-form" class="btn" style="width:100%; justify-content:center;"><i class="fa-solid fa-paper-plane"></i> Finaliser mon adhésion</button>
+                </form>
+            </div>
+
+            <div id="public-section-pre" style="display:none;">
+                <div style="text-align: center; margin-bottom: 20px;"><div class="logo-u" style="font-size: 2.5rem;">U</div><h2>Liste de Présence & Logistique</h2><p>Pré-inscription à une prochaine activité.</p></div>
+                <form id="form-public-preinscription" onsubmit="savePreinscription(event)">
+                    <div class="form-group"><label>Sélectionnez l'activité</label><select id="pub-pre-activite" class="form-control" required></select></div>
+                    <div class="form-group"><label>Entrez votre ID Unique U-Report</label><input type="text" id="pub-pre-id" class="form-control" placeholder="UR-YOP-XXXX" required></div>
+                    <button type="submit" id="btn-submit-pre" class="btn btn-success" style="width:100%; justify-content:center;"><i class="fa-solid fa-calendar-check"></i> S'inscrire sur la liste d'attente</button>
+                </form>
+            </div>
+
+            <div id="success-message" style="display:none; text-align: center;">
+                <i class="fa-solid fa-circle-check" style="font-size: 3.5rem; color: var(--active-green);"></i>
+                <h3 style="margin-top:12px;" id="success-title">Action Réussie !</h3>
+                <p style="color:#666; margin: 8px 0;" id="success-p"></p>
+                <div class="qr-container">
+                    <p style="font-weight:700; font-size:0.8rem; margin-bottom:8px;">VOTRE QR CODE DE POINTAGE :</p>
+                    <div id="qrcode-canvas" style="display: inline-block;"></div>
+                    <h2 style="margin-top:8px; letter-spacing:1px; color:var(--ureport-blue);" id="display-assigned-id"></h2>
+                </div>
+                <p style="font-size:0.8rem; color:var(--inactive-red); font-weight:700;"><i class="fa-solid fa-camera"></i> FAITES UNE CAPTURE D'ÉCRAN DE CE CODE !</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = "https://spczkmiwwopdxnedhdnl.supabase.co"; 
+        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwY3prbWl3d29wZHhuZWRoZG5sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk4ODUxNTYsImV4cCI6MjA5NTQ2MTE1Nn0.F-Is95ITTfbuLZbYVBgbK_TOH5Ha1PM0WnXAIKQ9Od0";
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let reporters = [];
+        let globalActivities = [];
+        let participationsList = [];
+        let html5QrcodeScanner = null;
+
+        function switchPage(pageId, element) {
+            document.querySelectorAll('.page').forEach(page => page.classList.remove('active-page'));
+            document.querySelectorAll('.menu-item').forEach(item => item.classList.remove('active'));
+            
+            const targetPage = document.getElementById(`page-${pageId}`);
+            if(targetPage) targetPage.classList.add('active-page');
+            if(element) element.classList.add('active');
+            
+            const titles = { 'dashboard': 'Tableau de bord', 'reporters': 'Gestion des Membres', 'activities': 'Registre des Activités', 'scanner': 'Scanner Mobile' };
+            document.getElementById('page-title').innerText = titles[pageId] || 'Système';
+
+            if(pageId !== 'scanner' && html5QrcodeScanner) {
+                html5QrcodeScanner.clear().catch(e => console.log(e));
+                html5QrcodeScanner = null;
+            }
+        }
+
+        function switchSubTab(subId) {
+            document.querySelectorAll('.sub-page').forEach(p => p.style.display = 'none');
+            document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+            
+            const targetSub = document.getElementById(`sub-page-${subId}`);
+            const targetBtn = document.getElementById(`sub-btn-${subId}`);
+            if(targetSub) targetSub.style.display = 'block';
+            if(targetBtn) targetBtn.classList.add('active');
+        }
+
+        function openReporterSubTab(subId) {
+            switchPage('reporters', document.getElementById('menu-reporters'));
+            switchSubTab(subId);
+        }
+
+        async function checkRouting() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const page = urlParams.get('page');
+            
+            if (page === 'inscription' || page === 'preinscription') {
+                document.getElementById('admin-interface').style.display = 'none';
+                document.getElementById('public-enrollment-interface').style.display = 'flex';
+                if(page === 'inscription') {
+                    document.getElementById('public-section-adh').style.display = 'block';
+                } else {
+                    document.getElementById('public-section-pre').style.display = 'block';
+                    await loadPublicActivitiesDropdown();
+                }
+            } else {
+                document.getElementById('admin-interface').style.display = 'flex';
+                document.getElementById('public-enrollment-interface').style.display = 'none';
+                initAdminSystem();
+            }
+        }
+
+        async function initAdminSystem() {
+            await fetchAllData();
+        }
+
+        async function fetchAllData() {
+            try {
+                const { data: repData } = await _supabase.from('ureporters').select('*').order('id', { ascending: true });
+                reporters = repData || [];
+
+                const { data: actData } = await _supabase.from('activites').select('*').order('date', { ascending: false });
+                globalActivities = actData || [];
+
+                const { data: partData } = await _supabase.from('participations').select('*');
+                participationsList = partData || [];
+
+                updateDashboardStats();
+                updateReportersTable();
+                updatePreinscriptionsAndPresencesTables();
+            } catch(e) { console.error(e); }
+        }
+
+        function updateDashboardStats() {
+            let total = reporters.length;
+            let actifs = reporters.filter(r => {
+                if(!r.dernier_pointage) return false;
+                const diff = (new Date().getFullYear() - new Date(r.dernier_pointage).getFullYear()) * 12;
+                return diff <= 12;
+            }).length;
+
+            document.getElementById('stat-total').innerText = total;
+            document.getElementById('stat-actifs').innerText = actifs;
+            document.getElementById('stat-preins').innerText = participationsList.filter(p => p.statut === 'Attendu').length;
+            document.getElementById('stat-presences').innerText = participationsList.filter(p => p.statut === 'Présent').length;
+
+            const tbodyDash = document.getElementById('dash-activities-body');
+            const tbodyAll = document.getElementById('table-all-activities-body');
+            const selectScan = document.getElementById('scan-activity-select');
+            
+            if(tbodyDash) tbodyDash.innerHTML = "";
+            if(tbodyAll) tbodyAll.innerHTML = "";
+            if(selectScan) selectScan.innerHTML = "";
+
+            globalActivities.forEach(act => {
+                const attendus = participationsList.filter(p => p.activite_id === act.id).length;
+                const presents = participationsList.filter(p => p.activite_id === act.id && p.statut === 'Présent').length;
+
+                if(tbodyDash) {
+                    tbodyDash.innerHTML += `<tr>
+                        <td><b>${act.nom}</b></td>
+                        <td><span class="badge badge-responsable">${act.date}</span></td>
+                        <td>${act.lieu}</td>
+                        <td><span class="badge" style="background:#E6F7FF; color:var(--ureport-blue)">${attendus}</span></td>
+                        <td><span class="badge badge-active">${presents}</span></td>
+                    </tr>`;
+                }
+                if(tbodyAll) {
+                    tbodyAll.innerHTML += `<tr>
+                        <td><b>${act.nom}</b></td>
+                        <td>Le ${act.date}<br><small>📍 ${act.lieu}</small></td>
+                        <td><b>PCO :</b> ${act.responsable || '-'}<br><small>📞 ${act.pco_telephone || '-'}</small></td>
+                        <td><small>${act.description || '-'}</small></td>
+                    </tr>`;
+                }
+                if(selectScan) {
+                    selectScan.innerHTML += `<option value="${act.id}">${act.nom} (${act.date})</option>`;
+                }
+            });
+        }
+
+        function updateReportersTable() {
+            const repBody = document.getElementById('table-reporters-body');
+            if(!repBody) return;
+            repBody.innerHTML = "";
+
+            reporters.forEach(rep => {
+                let statut = "Inactif";
+                if(rep.dernier_pointage) {
+                    const diffMois = (new Date().getFullYear() - new Date(rep.dernier_pointage).getFullYear()) * 12;
+                    if(diffMois <= 12) statut = "Actif";
+                }
+                
+                let ancTxt = "-";
+                if(rep.date_integration) {
+                    const anneeAdh = parseInt(rep.date_integration);
+                    if(!isNaN(anneeAdh)) {
+                        const calculAnciennete = 2026 - anneeAdh;
+                        ancTxt = calculAnciennete <= 0 ? "Moins d'un an" : `${calculAnciennete} an(s)`;
+                    }
+                } else if(rep.anciennete) {
+                    ancTxt = rep.anciennete;
+                }
+
+                repBody.innerHTML += `<tr>
+                    <td><b>${rep.id}</b></td>
+                    <td>${rep.nom} ${rep.prenoms}</td>
+                    <td>${rep.tel}</td>
+                    <td><span class="badge badge-responsable" style="background:#EBDEF0; color:#6C3483;">${rep.categorie || 'U-Senior'}</span></td>
+                    <td>${rep.responsabilite || 'Membre'}</td>
+                    <td><b>${ancTxt}</b></td>
+                    <td><span class="badge ${statut === 'Actif' ? 'badge-active' : 'badge-inactive'}">${statut}</span></td>
+                    <td>${rep.dernier_pointage || '-'}</td>
+                </tr>`;
+            });
+        }
+
+        function updatePreinscriptionsAndPresencesTables() {
+            const preBody = document.getElementById('table-preinscriptions-body');
+            const presBody = document.getElementById('table-presences-body');
+            
+            if(preBody) preBody.innerHTML = "";
+            if(presBody) presBody.innerHTML = "";
+
+            participationsList.forEach(part => {
+                const act = globalActivities.find(a => a.id === part.activite_id) || { nom: "Inconnue" };
+                const rep = reporters.find(r => r.id === part.reporter_id) || { nom: "Inconnu", prenoms: "", tel: "-" };
+
+                if(part.statut === 'Attendu' && preBody) {
+                    preBody.innerHTML += `<tr>
+                        <td><b>${act.nom}</b></td>
+                        <td><code>${part.reporter_id}</code></td>
+                        <td>${rep.nom} ${rep.prenoms}</td>
+                        <td>${rep.tel}</td>
+                        <td><span class="badge badge-inactive" style="color:#7f8c8d; background:#eaeded;">En Attente</span></td>
+                    </tr>`;
+                } else if(part.statut === 'Présent' && presBody) {
+                    const heureStr = part.heure_arrivee ? new Date(part.heure_arrivee).toLocaleTimeString('fr-FR', {hour: '2-digit', minute:'2-digit'}) : '-';
+                    presBody.innerHTML += `<tr>
+                        <td><b>${act.nom}</b></td>
+                        <td><code>${part.reporter_id}</code></td>
+                        <td>${rep.nom} ${rep.prenoms}</td>
+                        <td>${rep.tel}</td>
+                        <td><span class="badge badge-active">${heureStr}</span></td>
+                    </tr>`;
+                }
+            });
+        }
+
+        async function loadPublicActivitiesDropdown() {
+            try {
+                const { data } = await _supabase.from('activites').select('*').order('date', { ascending: false });
+                const selectEl = document.getElementById('pub-pre-activite');
+                if(selectEl && data) {
+                    selectEl.innerHTML = data.map(a => `<option value="${a.id}">${a.nom} (${a.date})</option>`).join('');
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        function copyPublicLink(type) {
+            const currentUrl = window.location.href.split('?')[0];
+            const link = `${currentUrl}?page=${type}`;
+            navigator.clipboard.writeText(link);
+            alert(`Lien de destination copié : ${link}`);
+        }
+
+        async function createActivity(e) {
+            e.preventDefault();
+            const payload = {
+                nom: document.getElementById('act-nom').value,
+                date: document.getElementById('act-date').value,
+                lieu: document.getElementById('act-lieu').value,
+                responsable: document.getElementById('act-resp').value,
+                pco_telephone: document.getElementById('act-pco-tel').value,
+                pco_email: document.getElementById('act-pco-email').value,
+                description: document.getElementById('act-desc').value
+            };
+            const { error } = await _supabase.from('activites').insert([payload]);
+            if(error) alert("Erreur Supabase: " + error.message);
+            else { alert("Activité enregistrée !"); document.getElementById('form-create-activity').reset(); fetchAllData(); }
+        }
+
+        async function savePublicReporter(e) {
+            e.preventDefault();
+            const anneeSelectionnee = parseInt(document.getElementById('pub-annee-adhesion').value);
+            const calculAnciennete = 2026 - anneeSelectionnee;
+            const ancientext = calculAnciennete <= 0 ? "Moins d'un an" : `${calculAnciennete} an(s)`;
+
+            const prefixId = "UR-YOP-" + Math.floor(1000 + Math.random() * 9000);
+            const payload = {
+                id: prefixId,
+                nom: document.getElementById('pub-nom').value,
+                prenoms: document.getElementById('pub-prenoms').value,
+                tel: document.getElementById('pub-tel').value,
+                email: document.getElementById('pub-email').value,
+                categorie: document.getElementById('pub-age').value.includes('Mentor') ? 'U-Mentor' : (document.getElementById('pub-age').value.includes('Junior') ? 'U-Junior' : 'U-Senior'),
+                responsabilite: document.getElementById('pub-responsabilite').value,
+                date_integration: anneeSelectionnee.toString(),
+                anciennete: ancientext
+            };
+
+            const { error } = await _supabase.from('ureporters').insert([payload]);
+            if(error) alert("Erreur : " + error.message);
+            else {
+                document.getElementById('public-section-adh').style.display = 'none';
+                const successMsg = document.getElementById('success-message');
+                successMsg.style.display = 'block';
+                document.getElementById('success-title').innerText = "Félicitations !";
+                document.getElementById('success-p').innerText = `Votre adhésion est validée. Votre ID Unique est ${prefixId}`;
+                document.getElementById('display-assigned-id').innerText = prefixId;
+                
+                document.getElementById('qrcode-canvas').innerHTML = "";
+                new QRCode(document.getElementById('qrcode-canvas'), { text: prefixId, width: 150, height: 150 });
+            }
+        }
+
+        async function savePreinscription(e) {
+            e.preventDefault();
+            const repId = document.getElementById('pub-pre-id').value.toUpperCase();
+            const actId = document.getElementById('pub-pre-activite').value;
+
+            const { error } = await _supabase.from('participations').insert([{
+                activite_id: parseInt(actId),
+                reporter_id: repId,
+                statut: 'Attendu'
+            }]);
+
+            if(error) alert("Erreur d'enregistrement : " + error.message);
+            else {
+                document.getElementById('public-section-pre').style.display = 'none';
+                const successMsg = document.getElementById('success-message');
+                successMsg.style.display = 'block';
+                document.getElementById('success-title').innerText = "Pré-inscription Validée !";
+                document.getElementById('success-p').innerText = "Vous êtes inscrit sur la liste logistique de cette activité.";
+                document.getElementById('display-assigned-id').innerText = repId;
+                
+                document.getElementById('qrcode-canvas').innerHTML = "";
+                new QRCode(document.getElementById('qrcode-canvas'), { text: repId, width: 150, height: 150 });
+            }
+        }
+
+        /* --- LOGIQUE DU SCANNER --- */
+        function startScanner() {
+            if(html5QrcodeScanner) return;
+            
+            html5QrcodeScanner = new Html5QrcodeScanner("reader", { 
+                fps: 10, 
+                qrbox: { width: 250, height: 250 },
+                rememberLastUsedCamera: true
+            }, false);
+            
+            html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+        }
+
+        async function onScanSuccess(decodedText) {
+            const actId = parseInt(document.getElementById('scan-activity-select').value);
+            const banner = document.getElementById('scan-result-banner');
+            const cleanId = decodedText.trim().toUpperCase();
+
+            banner.style.display = "block";
+            banner.style.backgroundColor = "#F39C12";
+            banner.style.color = "white";
+            banner.innerText = `Vérification de l'ID : ${cleanId}...`;
+
+            try {
+                const todayIso = new Date().toISOString().split('T')[0];
+                
+                await _supabase.from('ureporters').update({ dernier_pointage: todayIso }).eq('id', cleanId);
+
+                const { data } = await _supabase.from('participations')
+                    .select('*')
+                    .eq('activite_id', actId)
+                    .eq('reporter_id', cleanId);
+
+                if (data && data.length > 0) {
+                    await _supabase.from('participations')
+                        .update({ statut: 'Présent', heure_arrivee: new Date().toISOString() })
+                        .eq('id', data[0].id);
+                } else {
+                    await _supabase.from('participations').insert([{
+                        activite_id: actId,
+                        reporter_id: cleanId,
+                        statut: 'Présent',
+                        heure_arrivee: new Date().toISOString()
+                    }]);
+                }
+
+                banner.style.backgroundColor = "var(--active-green)";
+                banner.innerText = `✅ PRÉSENCE VALIDÉE POUR : ${cleanId}`;
+                fetchAllData();
+            } catch(err) {
+                banner.style.backgroundColor = "var(--inactive-red)";
+                banner.innerText = `❌ Erreur lors du scan.`;
+            }
+        }
+
+        function onScanFailure(error) { }
+
+        /* --- FONCTIONS D'EXPORTATION CSV --- */
+        function downloadCSV(csvContent, filename) {
+            const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", filename);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function exportBaseCSV() {
+            if (reporters.length === 0) { alert("La base des membres est vide."); return; }
+            let csv = "ID Unique;Nom;Prenoms;Telephone;Email;Categorie;Responsabilite;Annee Integration;Anciennete;Dernier Pointage\n";
+            reporters.forEach(r => {
+                csv += `"${r.id}";"${r.nom}";"${r.prenoms}";"${r.tel || ''}";"${r.email || ''}";"${r.categorie || ''}";"${r.responsabilite || ''}";"${r.date_integration || ''}";"${r.anciennete || ''}";"${r.dernier_pointage || ''}"\n`;
+            });
+            downloadCSV(csv, "base_membres_ureport.csv");
+        }
+
+        function exportPreinscriptionsCSV() {
+            const list = participationsList.filter(p => p.statut === 'Attendu');
+            if (list.length === 0) { alert("Aucune donnée de pré-inscription disponible."); return; }
+            let csv = "Activite;ID Unique Membre;Nom;Prenoms;Telephone;Statut\n";
+            list.forEach(p => {
+                const act = globalActivities.find(a => a.id === p.activite_id) || { nom: "Inconnue" };
+                const rep = reporters.find(r => r.id === p.reporter_id) || { nom: "Inconnu", prenoms: "", tel: "" };
+                csv += `"${act.nom}";"${p.reporter_id}";"${rep.nom}";"${rep.prenoms}";"${rep.tel}";"En Attente"\n`;
+            });
+            downloadCSV(csv, "preinscriptions_logistique.csv");
+        }
+
+        function exportPresencesCSV() {
+            const list = participationsList.filter(p => p.statut === 'Présent');
+            if (list.length === 0) { alert("Aucun pointage enregistré."); return; }
+            let csv = "Activite;ID Unique Membre;Nom;Prenoms;Telephone;Heure Arrivee\n";
+            list.forEach(p => {
+                const act = globalActivities.find(a => a.id === p.activite_id) || { nom: "Inconnue" };
+                const rep = reporters.find(r => r.id === p.reporter_id) || { nom: "Inconnu", prenoms: "", tel: "" };
+                const heureStr = p.heure_arrivee ? new Date(p.heure_arrivee).toLocaleTimeString('fr-FR', {hour: '2-digit', minute:'2-digit'}) : '-';
+                csv += `"${act.nom}";"${p.reporter_id}";"${rep.nom}";"${rep.prenoms}";"${rep.tel}";"${heureStr}"\n`;
+            });
+            downloadCSV(csv, "presences_confirmees.csv");
+        }
+
+        window.onload = checkRouting;
+    </script>
+</body>
+</html>
